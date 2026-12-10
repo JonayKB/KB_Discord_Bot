@@ -1,23 +1,48 @@
-name: Update and Restart Repo
+# .github/workflows/deploy.yml  —  KB_Discord_Bot
+#
+# Sustituye al deploy viejo (ssh con contraseña a serverkb + pm2).
+# 1. Comprueba en GitHub que compila (si no compila, NO despliega).
+# 2. Entra al VPS con la clave de despliegue y lanza "discord-bot"
+#    (git pull + docker compose up -d --build). La clave no sirve para nada más.
+#
+# Secretos del repo (Settings → Secrets and variables → Actions):
+#   VPS_DEPLOY_KEY   contenido de kb-deploy (la clave PRIVADA)
+#   VPS_KNOWN_HOSTS  salida de: ssh-keyscan -t ed25519 146.59.226.157
+# Variable del repo:
+#   VPS_HOST         146.59.226.157
+
+name: Desplegar en el VPS
 
 on:
   push:
     branches: [ "main" ]
+  workflow_dispatch:
+
+concurrency:
+  group: deploy-discord-bot
+  cancel-in-progress: false
 
 jobs:
-    deploy:
-        runs-on: ubuntu-latest
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci --no-audit --no-fund
+      - run: npm run build
 
-        steps:
-        - name: Deploy to Remote Server
-          uses: appleboy/ssh-action@v0.1.7
-          with:
-            host: ${{ vars.SSH_HOST }} 
-            username: ${{ vars.SSH_USER }}
-            password: ${{ secrets.SSH_PASSWORD }}
-            port: 6454
-            script: |
-                cd KB_Discord_Bot/
-                git pull
-                npm i
-                npm run deploy
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    steps:
+      - name: Clave SSH
+        run: |
+          mkdir -p ~/.ssh
+          echo "${{ secrets.VPS_DEPLOY_KEY }}" > ~/.ssh/deploy
+          chmod 600 ~/.ssh/deploy
+          echo "${{ secrets.VPS_KNOWN_HOSTS }}" > ~/.ssh/known_hosts
+      - name: Desplegar
+        run: ssh -i ~/.ssh/deploy deploy@${{ vars.VPS_HOST }} discord-bot

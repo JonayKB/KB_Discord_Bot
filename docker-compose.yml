@@ -1,0 +1,23 @@
+# docker-compose.yml  —  bot de Discord + panel (discord.jonaykb.com)
+#
+# Red del host: el panel escucha en el mismo puerto de siempre (PANEL_PORT, 4365)
+# y nginx del VPS llega a 127.0.0.1:4365. El firewall del VPS no abre ese puerto.
+#
+# .env (no está en el repo): el mismo de siempre, pero MINECRAFT_SERVER_IP tiene
+# que ser tu dominio/IP pública de casa, no 127.0.0.1.
+
+name: discord-bot
+
+services:
+  bot:
+    build: .
+    image: kb-discord-bot:local
+    restart: unless-stopped
+    mem_limit: 384m
+    network_mode: host
+    env_file: ".env"
+    environment:
+      TZ: Atlantic/Canary
+    volumes:
+      - ./data:/app/data     # bot.db, uploads/, news/ (ignorados por git)
+      - ./logs:/app/logs
